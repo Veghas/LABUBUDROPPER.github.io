@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Don't Steal the Bubu: THE DROP</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Arial Black', sans-serif; }
+        #ui { position: fixed; top: 20px; left: 20px; color: white; text-shadow: 2px 2px #000; z-index: 10; }
+        #bubu-status { color: #ff00ff; font-size: 20px; }
+        #overlay { 
+            position: fixed; inset: 0; 
+            background: rgba(0,0,0,0.85); 
+            display: flex; flex-direction: column; 
+            align-items: center; justify-content: center; 
+            color: white; cursor: pointer; z-index: 100; text-align: center;
+        }
+        #bubu-hand {
+            position: fixed; bottom: -20px; right: 10%;
+            font-size: 150px; pointer-events: none; z-index: 50;
+            transition: transform 0.1s;
+        }
+        .warning { color: #ff3e3e; animation: blink 0.5s infinite; }
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+    <div id="bubu-hand" style="display: none;">🧸</div>
+    
+    <div id="ui">
+        <div id="bubu-status">СТАТУС: <span class="warning">БУБУ УКРАДЕН!</span></div>
+        <div style="color: #00ff00;">СКОРОСТЬ: <span id="speed-val">0</span> км/ч</div>
+        <div style="color: #ffd700;">ДО СПАСЕНИЯ: <span id="dist-val">500</span>м</div>
+    </div>
+    
+    <div id="overlay" onclick="start()">
+        <h1 style="color: #ff3e3e; font-size: 50px;">Don't Steal the Bubu</h1>
+        <p style="font-size: 24px;">ТЫ УКРАЛ ЕГО! ТЕПЕРЬ ПРЫГАЙ!</p>
+        <p style="opacity: 0.7;">Уклоняйся от препятствий и не дай преследователю догнать тебя.</p>
+        <div style="background: white; color: black; padding: 10px 20px; margin-top: 20px; border-radius: 10px; font-weight: bold;">КЛИКНИ, ЧТОБЫ УЙТИ В ОТРЫВ</div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        let scene, camera, renderer, hunter;
+        let obstacles = [], keys = {};
+        let isStarted = false;
+        
+        let fallSpeed = 0;
+        let acceleration = 0.006;
+        let airControl = 0.12; // Тяжелее управлять из-за Бубу
+        const TOWER_DEPTH = 700;
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x050005);
+            scene.fog = new THREE.FogExp2(0x050005, 0.012);
+            
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 10, 0);
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+            const pLight = new THREE.PointLight(0xff00ff, 1.5, 50);
+            camera.add(pLight);
+            scene.add(camera);
+
+            // Шахта (Красные и черные тона)
+            const shaftGeo = new THREE.CylinderGeometry(20, 20, TOWER_DEPTH, 32, 1, true);
+            const shaftMat = new THREE.MeshPhongMaterial({ 
+                color: 0x220000, 
+                side: THREE.BackSide,
+                wireframe: true 
+            });
+            const shaft = new THREE.Mesh(shaftGeo, shaftMat);
+            shaft.position.y = -TOWER_DEPTH/2 + 10;
+            scene.add(shaft);
+
+            // Преследователь (Красный заяц сверху)
+            const hunterGeo = new THREE.SphereGeometry(3, 16, 16);
+            const hunterMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+            hunter = new THREE.Mesh(hunterGeo, hunterMat);
+            hunter.position.y = 20; // Выше игрока
+            scene.add(hunter);
+
+            generateBubuObstacles();
+            
+            window.addEventListener('keydown', e => keys[e.code] = true);
+            window.addEventListener('keyup', e => keys[e.code] = false);
+            window.addEventListener('mousemove', onMouseMove);
+            animate();
+        }
+
+        function generateBubuObstacles() {
+            for (let y = -30; y > -TOWER_DEPTH + 60; y -= 12) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = Math.random() * 12;
+                
+                const type = Math.random();
+                let obstacle;
+
+                if (type < 0.5) {
+                    obstacle = new THREE.Mesh(
+                        new THREE.TorusGeometry(8, 1.5, 12, 24),
+                        new THREE.MeshPhongMaterial({ color: 0xff00ff })
+                    );
+                    obstacle.rotation.x = Math.PI/2;
+                } else {
+                    obstacle = new THREE.Mesh(
+                        new THREE.BoxGeometry(10, 2, 10),
+                        new THREE.MeshPhongMaterial({ color: 0x440044 })
+                    );
+                }
+                
+                obstacle.position.set(Math.cos(angle)*dist, y, Math.sin(angle)*dist);
+                scene.add(obstacle);
+                obstacles.push(obstacle);
+            }
+        }
+
+        function onMouseMove(e) {
+            if (document.pointerLockElement) {
+                camera.rotation.y -= e.movementX * 0.002;
+                camera.rotation.x -= e.movementY * 0.002;
+                camera.rotation.x = Math.max(-Math.PI/2, Math.min(Math.PI/2, camera.rotation.x));
+                
+                // Эффект покачивания Бубу в руках
+                document.getElementById('bubu-hand').style.transform = `translate(${e.movementX}px, ${e.movementY}px) rotate(${e.movementX * 0.5}deg)`;
+            }
+        }
+
+        function start() {
+            document.getElementById('overlay').style.display = 'none';
+            document.getElementById('bubu-hand').style.display = 'block';
+            document.body.requestPointerLock();
+            camera.position.set(0, 10, 0);
+            hunter.position.y = 30;
+            fallSpeed = 0;
+            isStarted = true;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (!isStarted) return;
+
+            // Падение игрока
+            fallSpeed += acceleration;
+            camera.position.y -= fallSpeed;
+
+            // Движение охотника (он всегда чуть быстрее на прямых)
+            hunter.position.y -= (fallSpeed * 0.95); 
+            hunter.position.x += (camera.position.x - hunter.position.x) * 0.02;
+            hunter.position.z += (camera.position.z - hunter.position.z) * 0.02;
+
+            // Управление
+            const moveDir = new THREE.Vector3();
+            if (keys['KeyW']) moveDir.z -= 1;
+            if (keys['KeyS']) moveDir.z += 1;
+            if (keys['KeyA']) moveDir.x -= 1;
+            if (keys['KeyD']) moveDir.x += 1;
+            moveDir.applyQuaternion(camera.quaternion);
+            moveDir.y = 0;
+            camera.position.add(moveDir.normalize().multiplyScalar(airControl));
+
+            // Проверка на столкновение с Охотником (если догнал)
+            if (hunter.position.y - camera.position.y < 2) {
+                gameOver("ОХОТНИК ПОЙМАЛ ТЕБЯ!");
+            }
+
+            // Коллизии с препятствиями
+            obstacles.forEach(obj => {
+                if (camera.position.distanceTo(obj.position) < 3.5) {
+                    gameOver("ТЫ РАЗБИЛСЯ И ПОТЕРЯЛ БУБУ!");
+                }
+            });
+
+            // Финиш
+            if (camera.position.y < -TOWER_DEPTH + 15) {
+                alert("ТЫ СПАССЯ И ЗАБРАЛ БУБУ С СОБОЙ!");
+                location.reload();
+            }
+
+            // UI
+            document.getElementById('speed-val').innerText = Math.floor(fallSpeed * 400);
+            document.getElementById('dist-val').innerText = Math.max(0, Math.floor(camera.position.y + TOWER_DEPTH - 15));
+            
+            renderer.render(scene, camera);
+        }
+
+        function gameOver(text) {
+            isStarted = false;
+            document.getElementById('overlay').style.display = 'flex';
+            document.querySelector('#overlay h1').innerText = "GAME OVER";
+            document.querySelector('#overlay p').innerText = text;
+            document.getElementById('bubu-hand').style.display = 'none';
+            document.exitPointerLock();
+        }
+
+        init();
+    </script>
+</body>
+</html>
