@@ -7,6 +7,14 @@
         body { margin: 0; overflow: hidden; background: #000; font-family: 'Arial Black', sans-serif; }
         #ui { position: fixed; top: 20px; left: 20px; color: white; text-shadow: 2px 2px #000; z-index: 10; }
         #bubu-status { color: #ff00ff; font-size: 20px; }
+        #ui { position: fixed; top: 20px; left: 20px; color: white; text-shadow: 2px 2px #000; z-index: 10; }
+        #bubu-status { color: #ff00ff; font-size: 20px; }
+        #stats { margin-top: 10px; display: grid; gap: 6px; }
+        .stat-line { display: flex; align-items: center; gap: 8px; }
+        .badge { padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.3); font-size: 12px; letter-spacing: 0.5px; }
+        #lives { color: #ff6363; font-size: 18px; letter-spacing: 2px; }
+        #boost-bar { width: 140px; height: 8px; background: rgba(255,255,255,0.2); border-radius: 999px; overflow: hidden; }
+        #boost-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #00f5ff, #ff00ff); transition: width 0.1s linear; }
         #overlay { 
             position: fixed; inset: 0; 
             background: rgba(0,0,0,0.85); 
@@ -24,6 +32,13 @@
     </style>
 </head>
 <body>
+        .warning { color: #ff3e3e; animation: blink 0.5s infinite; }
+        .hit-flash { animation: hitflash 0.2s alternate 4; }
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+        @keyframes hitflash { from { filter: brightness(1); } to { filter: brightness(2.2); } }
+    </style>
+</head>
+<body>
     <div id="bubu-hand" style="display: none;">🧸</div>
     
     <div id="ui">
@@ -31,13 +46,30 @@
         <div style="color: #00ff00;">СКОРОСТЬ: <span id="speed-val">0</span> км/ч</div>
         <div style="color: #ffd700;">ДО СПАСЕНИЯ: <span id="dist-val">500</span>м</div>
     </div>
+    <div id="ui">
+        <div id="bubu-status">СТАТУС: <span class="warning">БУБУ УКРАДЕН!</span></div>
+        <div id="stats">
+            <div class="stat-line" style="color: #00ff00;">СКОРОСТЬ: <span id="speed-val">0</span> км/ч</div>
+            <div class="stat-line" style="color: #ffd700;">ДО СПАСЕНИЯ: <span id="dist-val">500</span>м</div>
+            <div class="stat-line">ЖИЗНИ: <span id="lives">❤❤❤</span></div>
+            <div class="stat-line">
+                <span class="badge">BOOST</span>
+                <div id="boost-bar"><div id="boost-fill"></div></div>
+                <span id="boost-text">ГОТОВО</span>
+            </div>
+        </div>
+    </div>
     
     <div id="overlay" onclick="start()">
         <h1 style="color: #ff3e3e; font-size: 50px;">Don't Steal the Bubu</h1>
-        <p style="font-size: 24px;">ТЫ УКРАЛ ЕГО! ТЕПЕРЬ ПРЫГАЙ!</p>
+        <p style="font-size: 24px;">ТЫ УКРАЛ ЕГО! ТЕПЕРЬ ПРЫГАЙ!</p>␍␊
         <p style="opacity: 0.7;">Уклоняйся от препятствий и не дай преследователю догнать тебя.</p>
-        <div style="background: white; color: black; padding: 10px 20px; margin-top: 20px; border-radius: 10px; font-weight: bold;">КЛИКНИ, ЧТОБЫ УЙТИ В ОТРЫВ</div>
-    </div>
+        <div style="background: white; color: black; padding: 10px 20px; margin-top: 20px; border-radius: 10px; font-weight: bold;">КЛИКНИ, ЧТОБЫ УЙТИ В ОТРЫВ</div>␍␊
+    </div>␍␊
+        <p style="font-size: 24px;">ТЫ УКРАЛ ЕГО! ТЕПЕРЬ ПРЫГАЙ!</p>␊
+        <p style="opacity: 0.7;">WASD — манёвр, мышь — взгляд, SPACE — ускорение. Уклоняйся от препятствий и не дай преследователю догнать тебя.</p>
+        <div style="background: white; color: black; padding: 10px 20px; margin-top: 20px; border-radius: 10px; font-weight: bold;">КЛИКНИ, ЧТОБЫ УЙТИ В ОТРЫВ</div>␊
+    </div>␊
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script>
@@ -49,6 +81,16 @@
         let acceleration = 0.006;
         let airControl = 0.12; // Тяжелее управлять из-за Бубу
         const TOWER_DEPTH = 700;
+        let fallSpeed = 0;
+        let acceleration = 0.006;
+        let airControl = 0.12; // Тяжелее управлять из-за Бубу
+        const TOWER_DEPTH = 700;
+        const MAX_LIVES = 3;
+        const BOOST_COOLDOWN = 240;
+        const HIT_INVULN = 90;
+        let lives = MAX_LIVES;
+        let boostTimer = 0;
+        let invulnTimer = 0;
 
         function init() {
             scene = new THREE.Scene();
@@ -85,13 +127,20 @@
             hunter.position.y = 20; // Выше игрока
             scene.add(hunter);
 
-            generateBubuObstacles();
-            
-            window.addEventListener('keydown', e => keys[e.code] = true);
-            window.addEventListener('keyup', e => keys[e.code] = false);
-            window.addEventListener('mousemove', onMouseMove);
-            animate();
-        }
+            generateBubuObstacles();␍␊
+            ␍␊
+            window.addEventListener('keydown', e => keys[e.code] = true);␍␊
+            window.addEventListener('keyup', e => keys[e.code] = false);␍␊
+            window.addEventListener('mousemove', onMouseMove);␍␊
+            animate();␍␊
+        }␍␊
+            generateBubuObstacles();␊
+            ␊
+            window.addEventListener('keydown', e => keys[e.code] = true);␊
+            window.addEventListener('keyup', e => keys[e.code] = false);␊
+            window.addEventListener('mousemove', onMouseMove);␊
+            animate();␊
+        }␊
 
         function generateBubuObstacles() {
             for (let y = -30; y > -TOWER_DEPTH + 60; y -= 12) {
@@ -114,6 +163,12 @@
                     );
                 }
                 
+                obstacle.position.set(Math.cos(angle)*dist, y, Math.sin(angle)*dist);
+                scene.add(obstacle);
+                obstacles.push(obstacle);
+            }
+        }
+                obstacle.userData.spin = (Math.random() * 0.02) + 0.01;
                 obstacle.position.set(Math.cos(angle)*dist, y, Math.sin(angle)*dist);
                 scene.add(obstacle);
                 obstacles.push(obstacle);
@@ -180,6 +235,66 @@
             if (camera.position.y < -TOWER_DEPTH + 15) {
                 alert("ТЫ СПАССЯ И ЗАБРАЛ БУБУ С СОБОЙ!");
                 location.reload();
+            document.getElementById('bubu-hand').style.display = 'block';
+            document.body.requestPointerLock();
+            camera.position.set(0, 10, 0);
+            hunter.position.y = 30;
+            fallSpeed = 0;
+            lives = MAX_LIVES;
+            boostTimer = 0;
+            invulnTimer = 0;
+            updateLives();
+            updateBoostUI();
+            isStarted = true;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (!isStarted) return;
+
+            // Падение игрока
+            const distanceTraveled = Math.abs(camera.position.y);
+            const difficultyRamp = Math.min(0.006, distanceTraveled * 0.0000025);
+            fallSpeed += acceleration + difficultyRamp;
+            camera.position.y -= fallSpeed;
+
+            // Движение охотника (он всегда чуть быстрее на прямых)
+            hunter.position.y -= (fallSpeed * 0.95); 
+            hunter.position.x += (camera.position.x - hunter.position.x) * 0.02;
+            hunter.position.z += (camera.position.z - hunter.position.z) * 0.02;
+
+            // Управление
+            const moveDir = new THREE.Vector3();
+            if (keys['KeyW']) moveDir.z -= 1;
+            if (keys['KeyS']) moveDir.z += 1;
+            if (keys['KeyA']) moveDir.x -= 1;
+            if (keys['KeyD']) moveDir.x += 1;
+            if (keys['Space'] && boostTimer <= 0) {
+                fallSpeed += 0.25;
+                boostTimer = BOOST_COOLDOWN;
+            }
+            moveDir.applyQuaternion(camera.quaternion);
+            moveDir.y = 0;
+            camera.position.add(moveDir.normalize().multiplyScalar(airControl));
+
+            // Проверка на столкновение с Охотником (если догнал)
+            if (hunter.position.y - camera.position.y < 2) {
+                gameOver("ОХОТНИК ПОЙМАЛ ТЕБЯ!");
+            }
+
+            // Коллизии с препятствиями
+            obstacles.forEach(obj => {
+                obj.rotation.y += obj.userData.spin;
+                obj.rotation.x += obj.userData.spin * 0.5;
+                if (camera.position.distanceTo(obj.position) < 3.5) {
+                    registerHit("ТЫ РАЗБИЛСЯ И ПОТЕРЯЛ БУБУ!");
+                }
+            });
+
+            // Финиш
+            if (camera.position.y < -TOWER_DEPTH + 15) {
+                alert("ТЫ СПАССЯ И ЗАБРАЛ БУБУ С СОБОЙ!");
+                location.reload();
             }
 
             // UI
@@ -187,6 +302,46 @@
             document.getElementById('dist-val').innerText = Math.max(0, Math.floor(camera.position.y + TOWER_DEPTH - 15));
             
             renderer.render(scene, camera);
+        }
+
+        function gameOver(text) {
+            isStarted = false;
+            document.getElementById('overlay').style.display = 'flex';
+            document.querySelector('#overlay h1').innerText = "GAME OVER";
+            document.querySelector('#overlay p').innerText = text;
+            document.getElementById('bubu-hand').style.display = 'none';
+            if (boostTimer > 0) boostTimer -= 1;
+            if (invulnTimer > 0) invulnTimer -= 1;
+            updateBoostUI();
+            document.getElementById('speed-val').innerText = Math.floor(fallSpeed * 400);
+            document.getElementById('dist-val').innerText = Math.max(0, Math.floor(camera.position.y + TOWER_DEPTH - 15));
+            
+            renderer.render(scene, camera);
+        }
+
+        function updateBoostUI() {
+            const ratio = Math.min(1, Math.max(0, (BOOST_COOLDOWN - boostTimer) / BOOST_COOLDOWN));
+            document.getElementById('boost-fill').style.width = `${ratio * 100}%`;
+            document.getElementById('boost-text').innerText = boostTimer <= 0 ? "ГОТОВО" : "ЗАРЯДКА";
+        }
+
+        function updateLives() {
+            const hearts = "❤".repeat(lives) + "♡".repeat(Math.max(0, MAX_LIVES - lives));
+            document.getElementById('lives').innerText = hearts;
+        }
+
+        function registerHit(message) {
+            if (invulnTimer > 0) return;
+            lives -= 1;
+            updateLives();
+            invulnTimer = HIT_INVULN;
+            document.body.classList.add('hit-flash');
+            setTimeout(() => document.body.classList.remove('hit-flash'), 400);
+            if (lives <= 0) {
+                gameOver(message);
+            } else {
+                fallSpeed = Math.max(0.02, fallSpeed * 0.6);
+            }
         }
 
         function gameOver(text) {
@@ -203,3 +358,6 @@
 </body>
 
 </html>
+
+</html>
+
